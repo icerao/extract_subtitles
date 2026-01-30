@@ -18,6 +18,8 @@ http://localhost:8000/?url=https://example.com/video.mp4
   - 可选：`tiny` / `base` / `small` / `medium` 等（越大越慢、越准）
 - `MAX_DURATION_SECONDS`：限制转写的音频时长（秒）
   - 默认 `0` 表示不限制；用于长视频快速测试可设置如 `120`
+- `CHUNK_SECONDS`：分段转写的单段时长（秒）
+  - 默认 `300`（5分钟）；分段可减少长音频“后段漂移”
 
 示例：
 ```bash

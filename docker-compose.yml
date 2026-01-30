@@ -8,3 +8,4 @@ services:
     environment:
       - WHISPER_MODEL=${WHISPER_MODEL:-medium}
       - MAX_DURATION_SECONDS=${MAX_DURATION_SECONDS:-0}
+      - CHUNK_SECONDS=${CHUNK_SECONDS:-300}

@@ -24,6 +24,8 @@ DB_PATH = DATA_DIR / "db.sqlite"
 TMP_DIR = DATA_DIR / "tmp"
 MODEL_NAME = os.environ.get("WHISPER_MODEL", "base")
 MAX_DURATION_SECONDS = float(os.environ.get("MAX_DURATION_SECONDS", "0") or 0)
+CHUNK_SECONDS = int(float(os.environ.get("CHUNK_SECONDS", "300") or 300))
+INITIAL_PROMPT = "请使用简体中文"
 
 STATUS_LABELS = {
     "queued": "排队中",
@@ -275,6 +277,57 @@ def _transcode_to_wav(source: Path, dest: Path) -> None:
     )
 
 
+def _probe_duration(source: Path) -> Optional[float]:
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(source),
+            ],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        value = result.stdout.strip()
+        if not value:
+            return None
+        return float(value)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _transcode_chunk_to_wav(source: Path, dest: Path, start: float, duration: float) -> None:
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-ss",
+        str(start),
+        "-t",
+        str(duration),
+        "-i",
+        str(source),
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-vn",
+        str(dest),
+    ]
+    subprocess.run(
+        cmd,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
 def _cleanup_dir(path: Path) -> None:
     try:
         shutil.rmtree(path, ignore_errors=True)
@@ -300,30 +353,67 @@ def _process_task(task_id: int, url: str) -> None:
 
         update_task(task_id, "transcoding")
         logger.info("task %s: transcoding", task_id)
-        audio_path = tmp_dir / "audio.wav"
-        _transcode_to_wav(download_path, audio_path)
+
+        duration = _probe_duration(download_path)
+        if duration and MAX_DURATION_SECONDS > 0:
+            duration = min(duration, MAX_DURATION_SECONDS)
 
         update_task(task_id, "transcribing")
         logger.info("task %s: transcribing", task_id)
         model = _get_model()
-        result = model.transcribe(
-            str(audio_path),
-            language="zh",
-            fp16=False,
-        )
         segments = []
-        for seg in result.get("segments", []):
-            text = (seg.get("text") or "").strip()
-            if not text:
-                continue
-            segments.append(
-                {
-                    "start": seg.get("start", 0.0),
-                    "end": seg.get("end", 0.0),
-                    "text": text,
-                    "confidence": seg.get("avg_logprob"),
-                }
+
+        if duration and CHUNK_SECONDS > 0:
+            start = 0.0
+            chunk_index = 0
+            while start < duration:
+                chunk_index += 1
+                chunk_duration = min(CHUNK_SECONDS, duration - start)
+                chunk_path = tmp_dir / f"chunk_{chunk_index:04d}.wav"
+                _transcode_chunk_to_wav(download_path, chunk_path, start, chunk_duration)
+                result = model.transcribe(
+                    str(chunk_path),
+                    language="zh",
+                    fp16=False,
+                    initial_prompt=INITIAL_PROMPT,
+                )
+                for seg in result.get("segments", []):
+                    text = (seg.get("text") or "").strip()
+                    if not text:
+                        continue
+                    seg_start = float(seg.get("start", 0.0)) + start
+                    seg_end = float(seg.get("end", 0.0)) + start
+                    segments.append(
+                        {
+                            "start": seg_start,
+                            "end": seg_end,
+                            "text": text,
+                            "confidence": seg.get("avg_logprob"),
+                        }
+                    )
+                chunk_path.unlink(missing_ok=True)
+                start += chunk_duration
+        else:
+            audio_path = tmp_dir / "audio.wav"
+            _transcode_to_wav(download_path, audio_path)
+            result = model.transcribe(
+                str(audio_path),
+                language="zh",
+                fp16=False,
+                initial_prompt=INITIAL_PROMPT,
             )
+            for seg in result.get("segments", []):
+                text = (seg.get("text") or "").strip()
+                if not text:
+                    continue
+                segments.append(
+                    {
+                        "start": seg.get("start", 0.0),
+                        "end": seg.get("end", 0.0),
+                        "text": text,
+                        "confidence": seg.get("avg_logprob"),
+                    }
+                )
 
         replace_segments(task_id, segments)
         duration = None
