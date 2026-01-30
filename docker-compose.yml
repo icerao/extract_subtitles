@@ -6,5 +6,5 @@ services:
     volumes:
       - ./data:/app/data
     environment:
-      - WHISPER_MODEL=${WHISPER_MODEL:-base}
+      - WHISPER_MODEL=${WHISPER_MODEL:-medium}
       - MAX_DURATION_SECONDS=${MAX_DURATION_SECONDS:-0}

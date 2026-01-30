@@ -14,7 +14,7 @@ http://localhost:8000/?url=https://example.com/video.mp4
 ## 主要环境变量
 在 `docker compose` 启动时可覆盖：
 
-- `WHISPER_MODEL`：Whisper 模型名（默认 `base`）
+- `WHISPER_MODEL`：Whisper 模型名（默认 `medium`）
   - 可选：`tiny` / `base` / `small` / `medium` 等（越大越慢、越准）
 - `MAX_DURATION_SECONDS`：限制转写的音频时长（秒）
   - 默认 `0` 表示不限制；用于长视频快速测试可设置如 `120`
