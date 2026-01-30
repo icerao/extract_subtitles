@@ -16,6 +16,7 @@ http://localhost:8000/?url=https://example.com/video.mp4
 
 - `WHISPER_MODEL`：Whisper 模型名（默认 `medium`）
   - 可选：`tiny` / `base` / `small` / `medium` 等（越大越慢、越准）
+- `WHISPER_DEVICE`：推理设备（默认 `cpu`，可选 `cuda` 或 `auto`）
 - `MAX_DURATION_SECONDS`：限制转写的音频时长（秒）
   - 默认 `0` 表示不限制；用于长视频快速测试可设置如 `120`
 - `CHUNK_SECONDS`：分段转写的单段时长（秒）
@@ -24,6 +25,22 @@ http://localhost:8000/?url=https://example.com/video.mp4
 示例：
 ```bash
 WHISPER_MODEL=tiny MAX_DURATION_SECONDS=120 docker compose up -d --build
+```
+
+## GPU 加速（NVIDIA）
+前提：宿主机已安装 NVIDIA 驱动与 nvidia-container-toolkit。
+
+使用 GPU 版本 Dockerfile 与 compose 覆盖：  
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+```
+
+GPU 模式会自动设置：  
+- `WHISPER_DEVICE=cuda`
+
+如需一键安装前置依赖（Docker + NVIDIA Container Toolkit），可在 NVIDIA Linux 设备上运行：  
+```bash
+./scripts/setup-nvidia-docker.sh
 ```
 
 ## 使用说明

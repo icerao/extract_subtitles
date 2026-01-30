@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 
 import requests
+import torch
 import whisper
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
@@ -26,6 +27,7 @@ MODEL_NAME = os.environ.get("WHISPER_MODEL", "base")
 MAX_DURATION_SECONDS = float(os.environ.get("MAX_DURATION_SECONDS", "0") or 0)
 CHUNK_SECONDS = int(float(os.environ.get("CHUNK_SECONDS", "300") or 300))
 INITIAL_PROMPT = "请使用简体中文"
+WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu").lower()
 
 STATUS_LABELS = {
     "queued": "排队中",
@@ -222,7 +224,14 @@ def _get_model():
     global _model
     with _model_lock:
         if _model is None:
-            _model = whisper.load_model(MODEL_NAME, device="cpu")
+            if WHISPER_DEVICE == "auto":
+                device = "cuda" if torch.cuda.is_available() else "cpu"
+            elif WHISPER_DEVICE in {"cuda", "cpu"}:
+                device = WHISPER_DEVICE
+            else:
+                device = "cpu"
+            logger.info("whisper device: %s", device)
+            _model = whisper.load_model(MODEL_NAME, device=device)
     return _model
 
 
@@ -361,6 +370,7 @@ def _process_task(task_id: int, url: str) -> None:
         update_task(task_id, "transcribing")
         logger.info("task %s: transcribing", task_id)
         model = _get_model()
+        use_fp16 = model.device.type == "cuda"
         segments = []
 
         if duration and CHUNK_SECONDS > 0:
@@ -374,7 +384,7 @@ def _process_task(task_id: int, url: str) -> None:
                 result = model.transcribe(
                     str(chunk_path),
                     language="zh",
-                    fp16=False,
+                    fp16=use_fp16,
                     initial_prompt=INITIAL_PROMPT,
                 )
                 for seg in result.get("segments", []):
@@ -399,7 +409,7 @@ def _process_task(task_id: int, url: str) -> None:
             result = model.transcribe(
                 str(audio_path),
                 language="zh",
-                fp16=False,
+                fp16=use_fp16,
                 initial_prompt=INITIAL_PROMPT,
             )
             for seg in result.get("segments", []):
