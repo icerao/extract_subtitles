@@ -166,6 +166,21 @@
         border: 1px solid #f7d08a;
         color: #8a4b00;
       }
+      .progress {
+        width: 100%;
+        height: 10px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        border: 1px solid var(--border);
+        overflow: hidden;
+        margin: 8px 0 16px;
+      }
+      .progress-bar {
+        height: 100%;
+        background: var(--accent);
+        width: 0%;
+        transition: width 0.2s ease;
+      }
       .message.error {
         background: #fff1f2;
         border-color: #fecdd3;
@@ -229,6 +244,16 @@
               </div>
               {% endfor %}
             </div>
+            {% elif status == "downloading" %}
+            <div class="message">
+              下载中{% if download_progress is not none %}：{{ download_progress | round(1) }}%{% endif %}
+            </div>
+            {% if download_progress is not none %}
+            <div class="progress">
+              <div class="progress-bar" style="width: {{ download_progress }}%"></div>
+            </div>
+            {% endif %}
+            <a class="button" href="/?url={{ url | urlencode }}">刷新页面</a>
             {% elif status == "failed" %}
             <div class="message error">解析失败：{{ error_msg }}</div>
             <a class="button" href="/?url={{ url | urlencode }}&retry=1">重新尝试</a>

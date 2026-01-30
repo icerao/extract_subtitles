@@ -45,6 +45,15 @@ GPU 模式会自动设置：
 ./scripts/setup-nvidia-docker.sh
 ```
 
+如果出现 `unknown or invalid runtime name: nvidia`：
+1) 确认已安装 NVIDIA 驱动与 nvidia-container-toolkit  
+2) 运行以下命令配置 Docker runtime 并重启 Docker：
+```bash
+sudo nvidia-ctk runtime configure --runtime=docker
+sudo systemctl restart docker
+docker info | grep -i runtime
+```
+
 ## GitLab 手动部署流水线
 项目包含 `.gitlab-ci.yml`，提供 **手动** 部署任务 `deploy_remote`。  
 在 GitLab CI/CD 变量中配置以下参数：

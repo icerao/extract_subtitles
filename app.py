@@ -87,7 +87,8 @@ def init_db() -> None:
                     error_msg TEXT,
                     duration REAL,
                     lang TEXT,
-                    model TEXT
+                    model TEXT,
+                    download_progress REAL
                 );
                 """
             )
@@ -107,6 +108,12 @@ def init_db() -> None:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_segments_task_id ON segments(task_id);"
             )
+            columns = [
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+            ]
+            if "download_progress" not in columns:
+                conn.execute("ALTER TABLE tasks ADD COLUMN download_progress REAL;")
 
 
 def _hash_url(url: str) -> str:
@@ -174,6 +181,15 @@ def update_task(
             )
 
 
+def update_download_progress(task_id: int, progress: Optional[float]) -> None:
+    with _db_lock:
+        with _connect() as conn:
+            conn.execute(
+                "UPDATE tasks SET download_progress = ?, updated_at = ? WHERE id = ?",
+                (progress, _now(), task_id),
+            )
+
+
 def replace_segments(task_id: int, segments: list[dict]) -> None:
     with _db_lock:
         with _connect() as conn:
@@ -202,7 +218,7 @@ def reset_task(task_id: int) -> None:
             conn.execute(
                 """
                 UPDATE tasks
-                SET status = ?, updated_at = ?, error_msg = NULL, duration = NULL, lang = NULL, model = NULL
+                SET status = ?, updated_at = ?, error_msg = NULL, duration = NULL, lang = NULL, model = NULL, download_progress = NULL
                 WHERE id = ?
                 """,
                 ("queued", _now(), task_id),
@@ -235,7 +251,7 @@ def _get_model():
     return _model
 
 
-def _download_file(url: str, dest: Path, max_attempts: int = 3) -> None:
+def _download_file(url: str, dest: Path, task_id: int, max_attempts: int = 3) -> None:
     headers = {"User-Agent": "Mozilla/5.0"}
     last_exc = None
     for attempt in range(1, max_attempts + 1):
@@ -247,10 +263,26 @@ def _download_file(url: str, dest: Path, max_attempts: int = 3) -> None:
                 timeout=(10, 60),
             ) as resp:
                 resp.raise_for_status()
+                total = int(resp.headers.get("Content-Length") or 0)
+                downloaded = 0
+                last_report = -1.0
+                last_time = 0.0
+                if total > 0:
+                    update_download_progress(task_id, 0.0)
                 with open(dest, "wb") as f:
                     for chunk in resp.iter_content(chunk_size=1024 * 1024):
                         if chunk:
                             f.write(chunk)
+                            if total > 0:
+                                downloaded += len(chunk)
+                                percent = min(downloaded / total * 100.0, 100.0)
+                                now = time.monotonic()
+                                if percent - last_report >= 1.0 or now - last_time >= 1.0:
+                                    update_download_progress(task_id, round(percent, 2))
+                                    last_report = percent
+                                    last_time = now
+                if total > 0:
+                    update_download_progress(task_id, 100.0)
             return
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
@@ -358,7 +390,7 @@ def _process_task(task_id: int, url: str) -> None:
             ext = ".bin"
         download_path = tmp_dir / f"media{ext}"
 
-        _download_file(url, download_path)
+        _download_file(url, download_path, task_id)
 
         update_task(task_id, "transcoding")
         logger.info("task %s: transcoding", task_id)
@@ -545,6 +577,7 @@ async def index(request: Request, url: Optional[str] = None, retry: int = 0):
             "status_label": status_label,
             "segments": segments,
             "error_msg": task["error_msg"],
+            "download_progress": task["download_progress"],
             "is_audio": _is_audio_url(task["url"]),
         },
     )
