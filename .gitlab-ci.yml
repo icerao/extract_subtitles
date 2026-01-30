@@ -1,0 +1,41 @@
+stages:
+  - deploy
+
+deploy_remote:
+  stage: deploy
+  image: alpine:3.19
+  rules:
+    - when: manual
+  variables:
+    DEPLOY_PORT: "22"
+    COMPOSE_FILES: "docker-compose.yml"
+    REMOTE_DOCKER_PREFIX: ""
+  script:
+    - apk add --no-cache openssh-client rsync
+    - test -n "$DEPLOY_HOST" || (echo "DEPLOY_HOST is required" && exit 1)
+    - test -n "$DEPLOY_USER" || (echo "DEPLOY_USER is required" && exit 1)
+    - test -n "$DEPLOY_PATH" || (echo "DEPLOY_PATH is required" && exit 1)
+    - test -n "$DEPLOY_SSH_KEY" || (echo "DEPLOY_SSH_KEY is required" && exit 1)
+    - mkdir -p ~/.ssh
+    - echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - ssh-keyscan -p "$DEPLOY_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+    - ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$DEPLOY_PATH'"
+    - rsync -az --delete \
+        --exclude '.git' \
+        --exclude '.gitlab-ci.yml' \
+        --exclude 'data' \
+        --exclude '__pycache__' \
+        --exclude '*.pyc' \
+        --exclude '.DS_Store' \
+        ./ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+    - |
+      COMPOSE_CMD="docker compose"
+      for f in $COMPOSE_FILES; do
+        COMPOSE_CMD="$COMPOSE_CMD -f $f"
+      done
+      REMOTE_ENV_PREFIX=""
+      if [ -n "${REMOTE_ENV_VARS:-}" ]; then
+        REMOTE_ENV_PREFIX="$REMOTE_ENV_VARS "
+      fi
+      ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH' && ${REMOTE_ENV_PREFIX}${REMOTE_DOCKER_PREFIX}${COMPOSE_CMD} up -d --build"

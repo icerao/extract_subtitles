@@ -5,12 +5,6 @@ services:
       dockerfile: Dockerfile.gpu
     environment:
       - WHISPER_DEVICE=cuda
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - capabilities: [gpu]
-    device_requests:
-      - driver: nvidia
-        count: all
-        capabilities: [gpu]
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    runtime: nvidia

@@ -37,11 +37,28 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 
 GPU 模式会自动设置：  
 - `WHISPER_DEVICE=cuda`
+ - `NVIDIA_VISIBLE_DEVICES=all`
+ - `NVIDIA_DRIVER_CAPABILITIES=compute,utility`
 
 如需一键安装前置依赖（Docker + NVIDIA Container Toolkit），可在 NVIDIA Linux 设备上运行：  
 ```bash
 ./scripts/setup-nvidia-docker.sh
 ```
+
+## GitLab 手动部署流水线
+项目包含 `.gitlab-ci.yml`，提供 **手动** 部署任务 `deploy_remote`。  
+在 GitLab CI/CD 变量中配置以下参数：
+
+- `DEPLOY_HOST`：目标服务器 IP/域名
+- `DEPLOY_USER`：SSH 用户名
+- `DEPLOY_PATH`：部署目录（远程路径）
+- `DEPLOY_SSH_KEY`：SSH 私钥（建议使用 CI/CD Secret 变量）
+- `DEPLOY_PORT`：SSH 端口（可选，默认 22）
+- `COMPOSE_FILES`：compose 文件列表（可选，默认 `docker-compose.yml`）  
+  - 例如 GPU：`docker-compose.yml docker-compose.gpu.yml`
+- `REMOTE_ENV_VARS`：可选，传给远程命令的环境变量  
+  - 例如：`WHISPER_MODEL=medium MAX_DURATION_SECONDS=0`
+- `REMOTE_DOCKER_PREFIX`：可选，例如远程需要 sudo：`sudo `
 
 ## 使用说明
 - 入口只有一个页面：`/?url=视频或音频直链`
