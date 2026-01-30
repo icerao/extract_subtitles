@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - WHISPER_MODEL=${WHISPER_MODEL:-base}
+      - MAX_DURATION_SECONDS=${MAX_DURATION_SECONDS:-0}
